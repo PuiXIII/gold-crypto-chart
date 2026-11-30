@@ -380,7 +380,7 @@ async function loadMarket(){
   const rows=all.filter(x=>x.symbol.endsWith('USDT')&&+x.quoteVolume>0&&Date.now()-x.closeTime<36e5).map(x=>{const hi=+x.highPrice,lo=+x.lowPrice,last=+x.lastPrice;
     return {sym:x.symbol,last,chg:+x.priceChangePercent/100,swing:lo?(hi-lo)/lo:0,vol:+x.quoteVolume,pos:hi>lo?(last-lo)/(hi-lo):.5}});
   for(const s of Object.keys(SPOT)){try{const k=await spotKlines(s,'1h',25),c=k.map(x=>x[4]),hi=Math.max(...k.slice(1).map(x=>x[2])),lo=Math.min(...k.slice(1).map(x=>x[3])),last=c.at(-1);
-    rows.unshift({sym:s,last,chg:last/c[0]-1,swing:(hi-lo)/lo,vol:0,pos:hi>lo?(last-lo)/(hi-lo):.5})}catch(e){}}
+    rows.unshift({sym:s,last,chg:last/c[0]-1,swing:(hi-lo)/lo,vol:0,pos:hi>lo?(last-lo)/(hi-lo):.5,ref:c[0],hi,lo})}catch(e){}}
   MKT=rows;mergeTech();
   document.querySelectorAll('.mktN').forEach(x=>x.textContent=MKT.length);renderMarket();renderPills()}
 function heat(v){const a=Math.min(Math.abs(v)/.1,1);return v>=0?`rgba(38,166,154,${.08+.5*a})`:`rgba(239,83,80,${.08+.5*a})`}
@@ -589,14 +589,21 @@ refreshChart();loadMarket().then(scanTech).catch(e=>$('status').textContent='โ
 setInterval(()=>{if($('auto').checked&&!document.hidden)scanTech()},90000);
 setInterval(()=>{if($('auto').checked&&!document.hidden&&(!wsLive||Date.now()-lastRest>60000))refreshChart()},10000);
 /* ---------- ราคาในตารางตลาด realtime: สตรีม !miniTicker@arr (ทุกสัญญาที่ราคาเปลี่ยน ราว 1 ครั้ง/วินาที) ----------
+   XAU/USD สปอตมาจาก xauusdt@markPrice@1s (ช่อง i) ในการเชื่อมต่อเดียวกัน
    อัปเดตตัวเลขในแถวที่แสดงอยู่โดยไม่วาดตารางใหม่ (ลำดับการเรียงจะจัดใหม่ตอนดึง REST ทุก 60 วิ) */
 let mws=null,mwsRetry=0,mwsLive=false,mwsLastMsg=0;const mDirty=new Set();
 function mwsClose(){const s=mws;mws=null;mwsLive=false;if(s)try{s.close()}catch(e){}}
 function mwsConnect(){if(mws||!$('auto').checked||document.hidden)return;
-  const sock=new WebSocket('wss://fstream.binance.com/market/ws/!miniTicker@arr');mws=sock;mwsLastMsg=Date.now();
+  // สตรีมรวม: ราคาทุกสัญญา + mark price ทุก 1 วิของคู่สปอต (ช่อง i = index price = XAU/USD สปอต ÷ USDT/USD)
+  const streams=['!miniTicker@arr',...Object.values(SPOT).map(v=>v.pair.toLowerCase()+'@markPrice@1s')].join('/');
+  const sock=new WebSocket('wss://fstream.binance.com/market/stream?streams='+streams);mws=sock;mwsLastMsg=Date.now();
   sock.onopen=()=>{if(mws===sock)mwsRetry=0};
-  sock.onmessage=e=>{if(mws!==sock)return;mwsLastMsg=Date.now();mwsLive=true;let arr;try{arr=JSON.parse(e.data)}catch(err){return}
-    if(!Array.isArray(arr)||!MKT.length)return;const by=mktIndex();
+  sock.onmessage=e=>{if(mws!==sock)return;mwsLastMsg=Date.now();mwsLive=true;let msg;try{msg=JSON.parse(e.data)}catch(err){return}
+    if(!MKT.length||!msg||!msg.data)return;const by=mktIndex(),arr=msg.data;
+    if(arr.e==='markPriceUpdate'){for(const [sym,v] of Object.entries(SPOT)){if(v.pair!==arr.s)continue;const x=by[sym];if(!x||!x.ref)continue;
+        const c=+arr.i*usdt.rate;if(!(c>0))continue;x.dir=c>x.last?1:c<x.last?-1:0;x.last=c;x.hi=Math.max(x.hi,c);x.lo=Math.min(x.lo,c);
+        x.chg=c/x.ref-1;x.swing=(x.hi-x.lo)/x.lo;x.pos=x.hi>x.lo?(c-x.lo)/(x.hi-x.lo):.5;mDirty.add(sym)}return}
+    if(!Array.isArray(arr))return;
     for(const t of arr){const x=by[t.s];if(!x)continue;const c=+t.c,o=+t.o,h=+t.h,l=+t.l;
       x.dir=c>x.last?1:c<x.last?-1:0;x.last=c;x.chg=o?c/o-1:x.chg;x.swing=l?(h-l)/l:x.swing;x.pos=h>l?(c-l)/(h-l):x.pos;x.vol=+t.q||x.vol;mDirty.add(t.s)}};
   sock.onerror=()=>{try{sock.close()}catch(err){}};
