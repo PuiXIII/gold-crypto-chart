@@ -2,7 +2,8 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111721">
 <title>Gold & Crypto Chart</title>
 <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
@@ -25,6 +26,10 @@ button.on{border-color:var(--gold);color:var(--gold)}
 #symBtn{font-weight:600;min-width:110px}
 #last{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 #status{margin-left:auto;color:var(--mute);font-size:12px}
+header{position:relative;padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));padding-top:max(7px,env(safe-area-inset-top))}
+#more{display:contents}
+#moreBtn{display:none}
+
 #mktTbl td.fu{color:var(--up);transition:none}#mktTbl td.fd{color:var(--dn);transition:none}#mktTbl td.c-last{transition:color .8s}
 #live{font-size:12px;white-space:nowrap}#live.on{color:var(--up)}
 @keyframes blip{from{opacity:1}to{opacity:.35}}#live.on.tick{animation:blip .6s ease-out}
@@ -97,6 +102,7 @@ th{color:var(--mute);font-weight:500}
 #mktBox{flex:1;overflow:auto}
 #pMkt{container-type:inline-size}
 @container (max-width:520px){.c-opt{display:none}}
+@container (max-width:420px){#mktTbl th[data-k=vol],#mktTbl td.c-vol{display:none}#mktTbl th{font-size:11.5px}}
 #mktTbl{font-size:12px}
 .rec{display:inline-block;min-width:58px;text-align:center;border-radius:3px;padding:0 4px;font-size:11.5px}
 #mktTbl th{position:sticky;top:0;background:var(--panel);cursor:pointer;user-select:none;z-index:1}
@@ -106,6 +112,37 @@ th{color:var(--mute);font-weight:500}
 .star{color:var(--starOff);cursor:pointer;padding-right:4px}.star.on{color:var(--gold)}
 .rng{position:relative;height:6px;background:linear-gradient(90deg,var(--rngA),var(--rngB),var(--rngC));border-radius:3px;width:60px;display:inline-block}
 .rng i{position:absolute;top:-2px;width:3px;height:10px;background:var(--text);border-radius:1px}
+@media (max-width:760px){
+  header{gap:6px 8px;padding-block:6px}
+  header h1{display:none}
+  #symBtn{min-width:0;padding:5px 10px}
+  #last{font-size:17px}
+  #chg .mute{display:none}
+  #status{display:none}
+  #moreBtn{display:inline-block;margin-left:auto;padding:4px 10px;font-size:16px}
+  #live{display:inline-block;width:12px;overflow:hidden;white-space:nowrap}
+  #symBtn{font-size:15px}
+  #moreBtn[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
+  #more{display:none;position:absolute;left:0;right:0;top:100%;z-index:40;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:var(--shadow);
+    padding:10px max(12px,env(safe-area-inset-left)) 12px;flex-wrap:wrap;gap:10px 14px}
+  #more.open{display:flex}
+  #more .ctl,#more label{min-height:36px}
+  select,input,button{font-size:16px}
+  input[type=checkbox]{width:20px;height:20px}
+  #pills{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-left:max(12px,env(safe-area-inset-left))}
+  #pills::-webkit-scrollbar{display:none}
+  .pill{flex:0 0 auto;padding:5px 11px;font-size:13px}
+  #chartWrap{min-height:200px}
+  #legend{font-size:11px;left:6px;right:60px}
+  #ws{padding-bottom:env(safe-area-inset-bottom)}
+  .dtabs .t{padding:11px 16px;font-size:14px;flex:1}
+  .dtabs .modes{display:none}
+  .split.h{flex-basis:12px;background:linear-gradient(var(--line),var(--line)) center/36px 4px no-repeat}
+  #mktTbl td{padding:8px 4px}
+  #mktTools{padding:8px max(8px,env(safe-area-inset-left))}
+  #pFc .pbody{padding:10px max(12px,env(safe-area-inset-left))}
+  .kv div{padding:6px 2px}
+}
 </style>
 </head>
 <body>
@@ -114,14 +151,18 @@ th{color:var(--mute);font-weight:500}
   <button id="symBtn" title="เลือกเหรียญจากแท็บตลาด">BTCUSDT</button>
   <span class="ctl"><select id="iv"><option value="15m">15m</option><option value="1h" selected>1H</option><option value="4h">4H</option><option value="1d">1D</option></select></span>
   <span id="last">—</span><span id="chg"></span>
+  <span id="live" class="mute" title="สถานะการเชื่อมต่อ">○</span>
+  <button id="moreBtn" aria-expanded="false" aria-controls="more" title="ตั้งค่า">⚙</button>
+  <div id="more">
   <span class="ctl">ล่วงหน้า <input id="H" type="number" min="1" max="200" value="24"> แท่ง</span>
   <span class="ctl">LRC <select id="lrcN"><option>auto</option><option>20</option><option>50</option><option>100</option><option>150</option><option>200</option><option>300</option></select></span>
   <label class="ctl"><input id="tEma" type="checkbox" checked>EMA 20/50</label>
   <label class="ctl"><input id="tLrc" type="checkbox" checked>LRC</label>
   <label class="ctl"><input id="tModels" type="checkbox">เส้นแต่ละโมเดล</label>
-  <label class="ctl"><input id="auto" type="checkbox" checked>สด</label><span id="live" class="mute" title="สถานะการเชื่อมต่อ">○</span>
+  <label class="ctl"><input id="auto" type="checkbox" checked>สด</label>
   <button id="themeBtn" title="สลับธีม">☀ สว่าง</button>
   <button id="resetLayout" title="คืนค่าการจัดหน้าต่าง">รีเซ็ตหน้าต่าง</button>
+  </div>
   <span id="status">กำลังโหลด…</span>
 </header>
 <div id="pills"></div>
@@ -464,10 +505,15 @@ const DEF_LAYOUT={panels:{pFc:'right',pMkt:'right'},active:{left:null,right:'pFc
   size:{left:380,right:400,bottom:280},float:{}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 S.layout=Object.assign(clone(DEF_LAYOUT),S.layout||{});
+const MOBILE=matchMedia('(max-width: 760px)');
+S.mlayout=Object.assign({panels:{pFc:'bottom',pMkt:'bottom'},active:{left:null,right:null,bottom:'pFc'},mode:{left:'full',right:'full',bottom:'full'},size:{left:0,right:0,bottom:0},float:{}},S.mlayout||{});
+const LY=()=>MOBILE.matches?S.mlayout:S.layout;
+MOBILE.addEventListener('change',()=>applyLayout());
 const ptitle=id=>id==='pMkt'?`ตลาด (<span class="mktN">${MKT.length}</span>)`:'พยากรณ์ราคา';
 
 function applyLayout(){
-  const L=S.layout,ws=$('ws').getBoundingClientRect();
+  const L=LY(),ws=$('ws').getBoundingClientRect(),mob=MOBILE.matches;
+  if(mob){const maxB=Math.max(160,ws.height-200);if(!L.size.bottom)L.size.bottom=Math.round(ws.height*.48);L.size.bottom=Math.max(160,Math.min(L.size.bottom,maxB))}
   for(const d of DOCKS){
     const dock=$('dock-'+d),body=dock.querySelector('.dbody'),tabs=dock.querySelector('.dtabs');
     const ids=PANELS.filter(id=>L.panels[id]===d);
@@ -479,9 +525,9 @@ function applyLayout(){
     ids.forEach(id=>{const p=$(id);p.classList.remove('float');p.style.cssText='';p.classList.toggle('act',id===L.active[d]);
       if(p.parentNode!==body)body.appendChild(p)});
     const act=L.active[d];
-    tabs.innerHTML=ids.map(id=>`<button class="t${mode==='full'&&id===act?' on':''}" data-p="${id}" title="ลากเพื่อย้ายแผง">${ptitle(id)}</button>`).join('')+
+    tabs.innerHTML=ids.map(id=>`<button class="t${mode==='full'&&id===act?' on':''}" data-p="${id}" title="${mob?'':'ลากเพื่อย้ายแผง'}">${ptitle(id)}</button>`).join('')+(mob?'':
       `<span class="modes">${ids.length>1?MODES.map(([m,t,tt])=>`<button data-mode="${m}" data-d="${d}" title="${tt}" class="${mode===m?'on':''}">${t}</button>`).join(''):''}`+
-      (mode==='full'&&act?Object.keys(TO).filter(x=>x!==d).map(x=>`<button class="dk" data-to="${x}" data-p="${act}" title="${TO[x][1]}">${TO[x][0]}</button>`).join(''):'')+'</span>';
+      (mode==='full'&&act?Object.keys(TO).filter(x=>x!==d).map(x=>`<button class="dk" data-to="${x}" data-p="${act}" title="${TO[x][1]}">${TO[x][0]}</button>`).join(''):'')+'</span>');
   }
   for(const id of PANELS.filter(id=>L.panels[id]==='float')){
     const p=$(id),f=L.float[id]||(L.float[id]={x:ws.width/2-210,y:40,w:420,h:Math.min(520,ws.height-80)});
@@ -498,7 +544,7 @@ function moveTo(id,to,pt){const L=S.layout;L.panels[id]=to;
   else L.active[to]=id;
   save();applyLayout()}
 
-$('ws').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const L=S.layout;
+$('ws').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const L=LY();
   if(b.dataset.mode){L.mode[b.dataset.d]=b.dataset.mode;save();applyLayout()}
   else if(b.dataset.to){moveTo(b.dataset.p||b.closest('.panel').id,b.dataset.to)}
   else if(b.classList.contains('t')&&!dragMoved){const d=L.panels[b.dataset.p];L.active[d]=b.dataset.p;if(L.mode[d]!=='full'&&PANELS.filter(i=>L.panels[i]===d).length>1)L.mode[d]='full';save();applyLayout()}});
@@ -506,6 +552,7 @@ $('ws').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)re
 // ลากแผง: จับหัวแผง (หรือแท็บ) แล้วปล่อยบนโซน ซ้าย/ขวา/ล่าง/ลอย — แผงลอยลากย้ายตำแหน่งได้
 let dragMoved=false;
 $('ws').addEventListener('pointerdown',e=>{
+  if(MOBILE.matches)return; // มือถือ: แตะแท็บเพื่อสลับแผงเท่านั้น
   const h=e.target.closest('.phead,.dtabs .t');if(!h||e.button!==0||e.target.closest('.phead button'))return;
   const id=h.dataset.p||h.closest('.panel').id,p=$(id),isFloat=S.layout.panels[id]==='float';
   const sx=e.clientX,sy=e.clientY,f=isFloat?{...S.layout.float[id]}:null;let hot=null;dragMoved=false;
@@ -526,10 +573,10 @@ $('ws').addEventListener('pointerdown',e=>{
 
 // เส้นแบ่งปรับขนาดแผงยึดขอบ
 for(const d of DOCKS)$('sp-'+d).addEventListener('pointerdown',e=>{
-  const sp=e.currentTarget,start=S.layout.size[d],s0=d==='bottom'?e.clientY:e.clientX,ws=$('ws').getBoundingClientRect();sp.classList.add('drag');
+  const sp=e.currentTarget,L=LY(),start=L.size[d],s0=d==='bottom'?e.clientY:e.clientX,ws=$('ws').getBoundingClientRect();sp.classList.add('drag');
   const move=ev=>{const delta=(d==='bottom'?ev.clientY:ev.clientX)-s0,v=d==='left'?start+delta:start-delta;
-    const max=d==='bottom'?ws.height-150:ws.width-300;S.layout.size[d]=Math.max(200,Math.min(max,v));
-    if(d==='bottom')$('dock-bottom').style.height=S.layout.size[d]+'px';else $('dock-'+d).style.width=S.layout.size[d]+'px'};
+    const max=d==='bottom'?ws.height-(MOBILE.matches?200:150):ws.width-300;L.size[d]=Math.max(MOBILE.matches?160:200,Math.min(max,v));
+    if(d==='bottom')$('dock-bottom').style.height=L.size[d]+'px';else $('dock-'+d).style.width=L.size[d]+'px'};
   const up=()=>{sp.classList.remove('drag');removeEventListener('pointermove',move);removeEventListener('pointerup',up);save()};
   addEventListener('pointermove',move);addEventListener('pointerup',up)});
 
@@ -538,8 +585,10 @@ const fro=new ResizeObserver(es=>{for(const en of es){const p=en.target,f=S.layo
   if(p.classList.contains('float')&&f){f.w=p.offsetWidth;f.h=p.offsetHeight;clearTimeout(fro.t);fro.t=setTimeout(save,300)}}});
 PANELS.forEach(id=>fro.observe($(id)));
 new ResizeObserver(()=>{clearTimeout(window._wsT);window._wsT=setTimeout(applyLayout,100)}).observe($('ws'));
-$('resetLayout').onclick=()=>{S.layout=clone(DEF_LAYOUT);save();applyLayout()};
-$('symBtn').onclick=()=>{const L=S.layout,d=L.panels.pMkt;if(d!=='float'){L.active[d]='pMkt';if(L.mode[d]!=='full')L.mode[d]=L.mode[d];save();applyLayout()}$('q').focus()};
+$('resetLayout').onclick=()=>{if(MOBILE.matches){S.mlayout.size.bottom=0;S.mlayout.active.bottom='pFc'}else S.layout=clone(DEF_LAYOUT);save();applyLayout()};
+$('moreBtn').onclick=e=>{e.stopPropagation();const o=$('more').classList.toggle('open');$('moreBtn').setAttribute('aria-expanded',o)};
+document.addEventListener('click',e=>{if($('more').classList.contains('open')&&!e.target.closest('#more,#moreBtn')){$('more').classList.remove('open');$('moreBtn').setAttribute('aria-expanded',false)}});
+$('symBtn').onclick=()=>{const L=LY(),d=L.panels.pMkt;if(d!=='float'){L.active[d]='pMkt';if(L.mode[d]!=='full')L.mode[d]=L.mode[d];save();applyLayout()}$('q').focus()};
 applyTheme();applyLayout();
 
 /* ---------- โหลด ---------- */
