@@ -25,6 +25,8 @@ button.on{border-color:var(--gold);color:var(--gold)}
 #symBtn{font-weight:600;min-width:110px}
 #last{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 #status{margin-left:auto;color:var(--mute);font-size:12px}
+#live{font-size:12px;white-space:nowrap}#live.on{color:var(--up)}
+@keyframes blip{from{opacity:1}to{opacity:.35}}#live.on.tick{animation:blip .6s ease-out}
 #pills{display:flex;gap:6px;flex-wrap:wrap;padding:5px 12px;border-bottom:1px solid var(--line);background:var(--strip)}
 .pill{padding:2px 9px;border-radius:12px;border:1px solid var(--line);background:var(--inp);cursor:pointer;font-variant-numeric:tabular-nums;font-size:12px}
 .pill:hover,.pill.cur{border-color:var(--gold)}
@@ -116,7 +118,7 @@ th{color:var(--mute);font-weight:500}
   <label class="ctl"><input id="tEma" type="checkbox" checked>EMA 20/50</label>
   <label class="ctl"><input id="tLrc" type="checkbox" checked>LRC</label>
   <label class="ctl"><input id="tModels" type="checkbox">เส้นแต่ละโมเดล</label>
-  <label class="ctl"><input id="auto" type="checkbox" checked>สด (10 วิ)</label>
+  <label class="ctl"><input id="auto" type="checkbox" checked>สด</label><span id="live" class="mute" title="สถานะการเชื่อมต่อ">○</span>
   <button id="themeBtn" title="สลับธีม">☀ สว่าง</button>
   <button id="resetLayout" title="คืนค่าการจัดหน้าต่าง">รีเซ็ตหน้าต่าง</button>
   <span id="status">กำลังโหลด…</span>
@@ -540,19 +542,54 @@ $('symBtn').onclick=()=>{const L=S.layout,d=L.panels.pMkt;if(d!=='float'){L.acti
 applyTheme();applyLayout();
 
 /* ---------- โหลด ---------- */
+/* ---------- แท่งเทียน realtime ผ่าน WebSocket ของ Binance ----------
+   endpoint: wss://fstream.binance.com/market/ws/ (path /ws/ เดิมต่อได้แต่ไม่ส่งข้อมูลแล้ว)
+   สัญญาถาวร: <sym>@kline_<iv> · XAU/USD สปอต: <pair>@indexPriceKline_<iv> (× USDT/USD)
+   ทุก tick อัปเดตแท่งล่าสุด/ราคา; พยากรณ์คำนวณใหม่เมื่อแท่งปิด (ดึง REST ใหม่) — ถ้า WS หลุดจะต่อใหม่และกลับไปใช้ REST ทุก 10 วิ */
+let ws=null,wsKey='',wsRetry=0,wsLive=false,lastRest=0,closeT=null,lastTickAt=0,lastMsgAt=0;
+// เชื่อมต่อแล้วแต่เงียบเกิน 30 วิ (Binance ปิด path เก่าแบบเงียบ ๆ ได้) → ตัดแล้วต่อใหม่
+setInterval(()=>{if(ws&&Date.now()-lastMsgAt>30000){const k=ws;ws=null;wsKey='';wsLive=false;setLive();try{k.close()}catch(e){}wsConnect()}},10000);
+function setLive(){const el=$('live');el.classList.toggle('on',wsLive);
+  el.textContent=wsLive?'● สด':$('auto').checked?'○ REST 10 วิ':'○ หยุด';
+  el.title=wsLive?'เชื่อมต่อ WebSocket แล้ว — แท่งเทียนอัปเดตทุก tick':'ไม่ได้เชื่อมต่อ WebSocket'}
+function wsClose(){const s=ws;ws=null;wsKey='';wsLive=false;if(s)try{s.close()}catch(e){}setLive()}
+function wsConnect(){
+  if(!$('auto').checked||document.hidden)return;const key=S.sym+S.iv;if(ws&&wsKey===key)return;wsClose();wsKey=key;
+  const stream=SPOT[S.sym]?`${SPOT[S.sym].pair.toLowerCase()}@indexPriceKline_${S.iv}`:`${S.sym.toLowerCase()}@kline_${S.iv}`;
+  const sock=new WebSocket(`wss://fstream.binance.com/market/ws/${stream}`);ws=sock;lastMsgAt=Date.now();
+  sock.onopen=()=>{if(ws!==sock)return;wsRetry=0};
+  sock.onmessage=e=>{if(ws!==sock)return;lastMsgAt=Date.now();if(!wsLive){wsLive=true;setLive()}try{const m=JSON.parse(e.data);if(m.k)onTick(m.k)}catch(err){}};
+  sock.onerror=()=>{try{sock.close()}catch(err){}};
+  sock.onclose=()=>{if(ws!==sock)return;ws=null;wsKey='';wsLive=false;setLive();
+    setTimeout(wsConnect,Math.min(30000,1000*2**wsRetry++))}}
+function onTick(k){
+  if(!bars||busy)return;const r=SPOT[S.sym]?usdt.rate:1,b=bars,n=b.t.length;
+  const t=k.t/1000+TZ,o=k.o*r,h=k.h*r,l=k.l*r,c=k.c*r,v=SPOT[S.sym]?0:+k.q;
+  if(t===b.t[n-1]){b.o[n-1]=o;b.h[n-1]=h;b.l[n-1]=l;b.c[n-1]=c;b.v[n-1]=v}
+  else if(t>b.t[n-1]){b.t.push(t);b.o.push(o);b.h.push(h);b.l.push(l);b.c.push(c);b.v.push(v)}
+  else return;
+  sC.update({time:t,open:o,high:h,low:l,close:c});
+  if(v)sV.update({time:t,value:v,color:c>=o?'rgba(38,166,154,.45)':'rgba(239,83,80,.45)'});
+  const prev=b.c.at(-2);$('last').textContent=fmt(c);$('chg').innerHTML=pct(c/prev-1)+' <span class="mute">แท่งนี้</span>';
+  document.title=`${label(S.sym)} ${fmt(c)} · Gold & Crypto`;
+  const now=Date.now();if(now-lastTickAt>700){lastTickAt=now;const el=$('live');el.classList.remove('tick');void el.offsetWidth;el.classList.add('tick')}
+  if(k.x){clearTimeout(closeT);closeT=setTimeout(refreshChart,1500)}}
+
 async function refreshChart(){if(busy){again=true;return}busy=true;
-  try{const key=S.sym+S.iv;await loadKlines();if(key===S.sym+S.iv){render();$('status').textContent=`อัปเดต ${new Date().toLocaleTimeString('th-TH')}`}else again=true}
+  try{const key=S.sym+S.iv;await loadKlines();if(key===S.sym+S.iv){render();lastRest=Date.now();$('status').textContent=`อัปเดต ${new Date().toLocaleTimeString('th-TH')}`;wsConnect()}else again=true}
   catch(e){$('status').innerHTML=`<span class="warn">โหลดกราฟไม่สำเร็จ: ${e.message}</span>`}
   finally{busy=false;if(again){again=false;refreshChart()}}}
 function setSym(s){S.sym=s;save();$('symBtn').textContent=label(s);renderPills();renderMarket();refreshChart()}
 ['iv','H','lrcN'].forEach(id=>$(id).addEventListener('change',()=>{S[id]=$(id).value;save();refreshChart()}));
 ['tEma','tLrc','tModels','auto'].forEach((id,i)=>$(id).addEventListener('change',()=>{S.t[i]=$(id).checked;save();bars&&render()}));
+$('auto').addEventListener('change',()=>{if($('auto').checked)wsConnect();else wsClose();setLive()});
 $('symBtn').textContent=label(S.sym);
 refreshChart();loadMarket().then(scanTech).catch(e=>$('status').textContent='โหลดตลาดไม่สำเร็จ: '+e.message);
 setInterval(()=>{if($('auto').checked&&!document.hidden)scanTech()},90000);
-setInterval(()=>{if($('auto').checked&&!document.hidden)refreshChart()},10000);
+setInterval(()=>{if($('auto').checked&&!document.hidden&&(!wsLive||Date.now()-lastRest>60000))refreshChart()},10000);
 setInterval(()=>{if($('auto').checked&&!document.hidden)loadMarket().catch(()=>{})},15000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('auto').checked){refreshChart();loadMarket().catch(()=>{})}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){wsClose();return}if($('auto').checked){refreshChart();loadMarket().catch(()=>{})}});
+setLive();
 </script>
 </body>
 </html>
