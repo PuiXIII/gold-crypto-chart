@@ -28,6 +28,24 @@ button.on{border-color:var(--gold);color:var(--gold)}
 #status{margin-left:auto;color:var(--mute);font-size:12px}
 header{position:relative;padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));padding-top:max(7px,env(safe-area-inset-top))}
 #more{display:contents}
+#bellBtn{position:relative;padding:3px 8px}
+#bellN{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:var(--warn);color:#111;font-size:10px;line-height:16px;font-weight:700;display:none;padding:0 3px}
+#bellN.on{display:block}
+#alForm{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#alForm .alf{display:flex;flex-direction:column;gap:3px;color:var(--mute);font-size:12px;min-width:0}
+#alForm .alf input,#alForm .alf select{width:100%}
+#alForm .wide{grid-column:1/-1}
+#alAdd{padding:6px;border-color:var(--gold);color:var(--gold);font-weight:600}
+#pAlert .pbody{padding:10px 12px}
+#alActive td,#alDone td{padding:5px 4px;vertical-align:top}
+.alx{padding:0 7px;color:var(--mute);background:transparent;border-color:transparent}.alx:hover{color:var(--dn);border-color:var(--line)}
+button.mini{padding:0 6px;font-size:11px;margin-left:6px;vertical-align:middle;text-transform:none;letter-spacing:0}
+.alnote{display:block;color:var(--mute);font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toasts{position:fixed;z-index:60;top:calc(env(safe-area-inset-top,0px) + 92px);right:max(10px,env(safe-area-inset-right));display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 20px))}
+.toast{background:var(--panel);border:1px solid var(--warn);border-left:4px solid var(--warn);border-radius:6px;box-shadow:var(--shadow);padding:10px 12px;cursor:pointer;animation:tin .25s ease-out}
+.toast b{color:var(--warn)}.toast .x{float:right;color:var(--mute);margin-left:8px}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.toast{animation:none}}
 #moreBtn{display:none}
 
 #mktTbl td.fu{color:var(--up);transition:none}#mktTbl td.fd{color:var(--dn);transition:none}#mktTbl td.c-last{transition:color .8s}
@@ -119,8 +137,11 @@ th{color:var(--mute);font-weight:500}
   #last{font-size:17px}
   #chg .mute{display:none}
   #status{display:none}
-  #moreBtn{display:inline-block;margin-left:auto;padding:4px 10px;font-size:16px}
+  #moreBtn{display:inline-block;padding:4px 10px;font-size:16px}
+  #bellBtn{margin-left:auto}
   #live{display:inline-block;width:12px;overflow:hidden;white-space:nowrap}
+  #bellBtn{padding:4px 8px;font-size:15px}
+  #alForm .alf input,#alForm .alf select{font-size:16px}
   #symBtn{font-size:15px}
   #moreBtn[aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
   #more{display:none;position:absolute;left:0;right:0;top:100%;z-index:40;background:var(--panel);border-bottom:1px solid var(--line);box-shadow:var(--shadow);
@@ -143,6 +164,7 @@ th{color:var(--mute);font-weight:500}
   #pFc .pbody{padding:10px max(12px,env(safe-area-inset-left))}
   .kv div{padding:6px 2px}
 }
+@media (max-width:400px){#chg{display:none}}
 </style>
 </head>
 <body>
@@ -152,6 +174,7 @@ th{color:var(--mute);font-weight:500}
   <span class="ctl"><select id="iv"><option value="15m">15m</option><option value="1h" selected>1H</option><option value="4h">4H</option><option value="1d">1D</option></select></span>
   <span id="last">—</span><span id="chg"></span>
   <span id="live" class="mute" title="สถานะการเชื่อมต่อ">○</span>
+  <button id="bellBtn" title="แจ้งเตือนราคา (หรือดับเบิลคลิกที่กราฟเพื่อตั้งที่ราคานั้น)">🔔<span id="bellN"></span></button>
   <button id="moreBtn" aria-expanded="false" aria-controls="more" title="ตั้งค่า">⚙</button>
   <div id="more">
   <span class="ctl">ล่วงหน้า <input id="H" type="number" min="1" max="200" value="24"> แท่ง</span>
@@ -203,7 +226,28 @@ th{color:var(--mute);font-weight:500}
       </tr></thead><tbody id="mktBody"></tbody></table></div>
     </div>
   </section>
+  <section class="panel" id="pAlert" data-title="แจ้งเตือน">
+    <div class="phead"><span class="ttl">แจ้งเตือนราคา (<span class="alN">0</span>)</span><button data-to="left" title="ยึดซ้าย">◧</button><button data-to="right" title="ยึดขวา">◨</button><button data-to="bottom" title="ยึดล่าง">⬓</button><button data-to="float" title="ลอยอิสระ">❐</button></div>
+    <div class="pbody">
+      <form id="alForm" autocomplete="off">
+        <label class="alf"><span>สัญลักษณ์</span><input id="alSym" list="alSymList" spellcheck="false"></label>
+        <label class="alf"><span>เมื่อราคา</span><select id="alOp"><option value=">=">ขึ้นถึง ≥</option><option value="<=">ลงถึง ≤</option></select></label>
+        <label class="alf"><span>ระดับราคา</span><input id="alPx" type="number" step="any" inputmode="decimal"></label>
+        <label class="alf wide"><span>บันทึก (ไม่บังคับ)</span><input id="alNote" maxlength="60" placeholder="เช่น แนวต้าน, จุดตัดขาดทุน"></label>
+        <button type="submit" class="wide" id="alAdd">🔔 ตั้งแจ้งเตือน</button>
+      </form>
+      <datalist id="alSymList"></datalist>
+      <div id="alMsg" class="note"></div>
+      <h2>กำลังรอ</h2>
+      <table id="alActive"></table>
+      <h2>แจ้งแล้ว <button id="alClear" class="mini" type="button">ล้าง</button></h2>
+      <table id="alDone"></table>
+      <div class="note" id="alPerm"></div>
+      <div class="note">ดับเบิลคลิก (หรือแตะสองครั้ง) ที่กราฟเพื่อตั้งแจ้งเตือนที่ราคานั้น · การแจ้งเตือนทำงานเมื่อเปิดหน้านี้ค้างไว้ (แท็บเบื้องหลังได้บนคอม) ถ้าปิดเบราว์เซอร์หรือมือถือพักแอปจะไม่แจ้ง · เก็บไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น</div>
+    </div>
+  </section>
 </div>
+<div id="toasts" aria-live="assertive"></div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -382,6 +426,7 @@ function render(){
   for(const k of Object.keys(FAN))FAN[k].setData(ok?[{time:b.t.at(-1),value:last},...ft.map((t,i)=>({time:t,value:last*Math.exp(fc[i][k])}))]:[]);
   for(const M of MODELS){const r=res[M.key];MLINES[M.key].setData($('tModels').checked&&r?[{time:b.t.at(-1),value:last},...ft.map((t,i)=>({time:t,value:last*Math.exp(r.m[i])}))]:[])}
 
+  drawAlertLines();
   wantRange=vr||{from:Math.max(0,n-180),to:n+H+4};
   setTimeout(()=>{if(wantRange)chart.timeScale().setVisibleLogicalRange(wantRange);wantRange=null},0);firstDraw=false;
 
@@ -498,18 +543,20 @@ function applyTheme(){
 $('themeBtn').onclick=()=>{S.theme=S.theme==='dark'?'light':'dark';save();applyTheme()};
 
 /* ---------- แผงหน้าต่าง: ยึดซ้าย/ขวา/ล่าง หรือลอยอิสระ ---------- */
-const PANELS=['pFc','pMkt'],DOCKS=['left','right','bottom'];
+const PANELS=['pFc','pMkt','pAlert'],DOCKS=['left','right','bottom'];
 const TO={left:['◧','ยึดซ้าย'],right:['◨','ยึดขวา'],bottom:['⬓','ยึดล่าง'],float:['❐','ลอยอิสระ']};
 const MODES=[['full','▭','เต็มช่อง (สลับแท็บ)'],['cols','◫','2 คอลัมน์'],['rows','⊟','ซ้อนบน-ล่าง']];
-const DEF_LAYOUT={panels:{pFc:'right',pMkt:'right'},active:{left:null,right:'pFc',bottom:null},mode:{left:'full',right:'full',bottom:'cols'},
+const DEF_LAYOUT={panels:{pFc:'right',pMkt:'right',pAlert:'right'},active:{left:null,right:'pFc',bottom:null},mode:{left:'full',right:'full',bottom:'cols'},
   size:{left:380,right:400,bottom:280},float:{}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 S.layout=Object.assign(clone(DEF_LAYOUT),S.layout||{});
 const MOBILE=matchMedia('(max-width: 760px)');
-S.mlayout=Object.assign({panels:{pFc:'bottom',pMkt:'bottom'},active:{left:null,right:null,bottom:'pFc'},mode:{left:'full',right:'full',bottom:'full'},size:{left:0,right:0,bottom:0},float:{}},S.mlayout||{});
+S.mlayout=Object.assign({panels:{pFc:'bottom',pMkt:'bottom',pAlert:'bottom'},active:{left:null,right:null,bottom:'pFc'},mode:{left:'full',right:'full',bottom:'full'},size:{left:0,right:0,bottom:0},float:{}},S.mlayout||{});
 const LY=()=>MOBILE.matches?S.mlayout:S.layout;
 MOBILE.addEventListener('change',()=>applyLayout());
-const ptitle=id=>id==='pMkt'?`ตลาด (<span class="mktN">${MKT.length}</span>)`:'พยากรณ์ราคา';
+// เลย์เอาต์ที่บันทึกไว้ก่อนมีแผงใหม่: ใส่แผงที่ขาดไว้ฝั่งขวา (มือถือ: ล่าง)
+PANELS.forEach(id=>{if(!S.layout.panels[id])S.layout.panels[id]='right';if(!S.mlayout.panels[id])S.mlayout.panels[id]='bottom'});
+const ptitle=id=>id==='pMkt'?`ตลาด (<span class="mktN">${MKT.length}</span>)`:id==='pAlert'?`🔔 <span class="alN">${activeAlerts().length}</span>`:'พยากรณ์ราคา';
 
 function applyLayout(){
   const L=LY(),ws=$('ws').getBoundingClientRect(),mob=MOBILE.matches;
@@ -618,7 +665,7 @@ function onTick(k){
   if(t===b.t[n-1]){b.o[n-1]=o;b.h[n-1]=h;b.l[n-1]=l;b.c[n-1]=c;b.v[n-1]=v}
   else if(t>b.t[n-1]){b.t.push(t);b.o.push(o);b.h.push(h);b.l.push(l);b.c.push(c);b.v.push(v)}
   else return;
-  sC.update({time:t,open:o,high:h,low:l,close:c});
+  sC.update({time:t,open:o,high:h,low:l,close:c});checkAlerts(S.sym,c);
   if(v)sV.update({time:t,value:v,color:c>=o?'rgba(38,166,154,.45)':'rgba(239,83,80,.45)'});
   const prev=b.c.at(-2);$('last').textContent=fmt(c);$('chg').innerHTML=pct(c/prev-1)+' <span class="mute">แท่งนี้</span>';
   document.title=`${label(S.sym)} ${fmt(c)} · Gold & Crypto`;
@@ -629,7 +676,7 @@ async function refreshChart(){if(busy){again=true;return}busy=true;
   try{const key=S.sym+S.iv;await loadKlines();if(key===S.sym+S.iv){render();lastRest=Date.now();$('status').textContent=`อัปเดต ${new Date().toLocaleTimeString('th-TH')}`;wsConnect()}else again=true}
   catch(e){$('status').innerHTML=`<span class="warn">โหลดกราฟไม่สำเร็จ: ${e.message}</span>`}
   finally{busy=false;if(again){again=false;refreshChart()}}}
-function setSym(s){S.sym=s;save();$('symBtn').textContent=label(s);renderPills();renderMarket();refreshChart()}
+function setSym(s){S.sym=s;save();if($('alSym')){$('alSym').value=s;$('alPx').value='';$('alMsg').textContent=''}$('symBtn').textContent=label(s);renderPills();renderMarket();refreshChart()}
 ['iv','H','lrcN'].forEach(id=>$(id).addEventListener('change',()=>{S[id]=$(id).value;save();refreshChart()}));
 ['tEma','tLrc','tModels','auto'].forEach((id,i)=>$(id).addEventListener('change',()=>{S.t[i]=$(id).checked;save();bars&&render()}));
 $('auto').addEventListener('change',()=>{if($('auto').checked)wsConnect();else wsClose();setLive()});
@@ -642,7 +689,7 @@ setInterval(()=>{if($('auto').checked&&!document.hidden&&(!wsLive||Date.now()-la
    อัปเดตตัวเลขในแถวที่แสดงอยู่โดยไม่วาดตารางใหม่ (ลำดับการเรียงจะจัดใหม่ตอนดึง REST ทุก 60 วิ) */
 let mws=null,mwsRetry=0,mwsLive=false,mwsLastMsg=0;const mDirty=new Set();
 function mwsClose(){const s=mws;mws=null;mwsLive=false;if(s)try{s.close()}catch(e){}}
-function mwsConnect(){if(mws||!$('auto').checked||document.hidden)return;
+function mwsConnect(){if(mws||(!$('auto').checked&&!activeAlerts().length)||(document.hidden&&!activeAlerts().length))return;
   // สตรีมรวม: ราคาทุกสัญญา + mark price ทุก 1 วิของคู่สปอต (ช่อง i = index price = XAU/USD สปอต ÷ USDT/USD)
   const streams=['!miniTicker@arr',...Object.values(SPOT).map(v=>v.pair.toLowerCase()+'@markPrice@1s')].join('/');
   const sock=new WebSocket('wss://fstream.binance.com/market/stream?streams='+streams);mws=sock;mwsLastMsg=Date.now();
@@ -650,11 +697,11 @@ function mwsConnect(){if(mws||!$('auto').checked||document.hidden)return;
   sock.onmessage=e=>{if(mws!==sock)return;mwsLastMsg=Date.now();mwsLive=true;let msg;try{msg=JSON.parse(e.data)}catch(err){return}
     if(!MKT.length||!msg||!msg.data)return;const by=mktIndex(),arr=msg.data;
     if(arr.e==='markPriceUpdate'){for(const [sym,v] of Object.entries(SPOT)){if(v.pair!==arr.s)continue;const x=by[sym];if(!x||!x.ref)continue;
-        const c=+arr.i*usdt.rate;if(!(c>0))continue;x.dir=c>x.last?1:c<x.last?-1:0;x.last=c;x.hi=Math.max(x.hi,c);x.lo=Math.min(x.lo,c);
+        const c=+arr.i*usdt.rate;if(!(c>0))continue;checkAlerts(sym,c);x.dir=c>x.last?1:c<x.last?-1:0;x.last=c;x.hi=Math.max(x.hi,c);x.lo=Math.min(x.lo,c);
         x.chg=c/x.ref-1;x.swing=(x.hi-x.lo)/x.lo;x.pos=x.hi>x.lo?(c-x.lo)/(x.hi-x.lo):.5;mDirty.add(sym)}return}
     if(!Array.isArray(arr))return;
     for(const t of arr){const x=by[t.s];if(!x)continue;const c=+t.c,o=+t.o,h=+t.h,l=+t.l;
-      x.dir=c>x.last?1:c<x.last?-1:0;x.last=c;x.chg=o?c/o-1:x.chg;x.swing=l?(h-l)/l:x.swing;x.pos=h>l?(c-l)/(h-l):x.pos;x.vol=+t.q||x.vol;mDirty.add(t.s)}};
+      checkAlerts(t.s,c);x.dir=c>x.last?1:c<x.last?-1:0;x.last=c;x.chg=o?c/o-1:x.chg;x.swing=l?(h-l)/l:x.swing;x.pos=h>l?(c-l)/(h-l):x.pos;x.vol=+t.q||x.vol;mDirty.add(t.s)}};
   sock.onerror=()=>{try{sock.close()}catch(err){}};
   sock.onclose=()=>{if(mws!==sock)return;mws=null;mwsLive=false;setTimeout(mwsConnect,Math.min(30000,1000*2**mwsRetry++))}}
 let _mIdx=null,_mIdxSrc=null;
@@ -670,11 +717,94 @@ function flushMini(){if(!mDirty.size)return;const by=mktIndex(),box=$('mktBox'),
   mDirty.clear();renderPills()}
 setInterval(flushMini,1000);
 setInterval(()=>{if(mws&&Date.now()-mwsLastMsg>30000){mwsClose();mwsConnect()}},10000);
-$('auto').addEventListener('change',()=>{if($('auto').checked)mwsConnect();else mwsClose()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)mwsClose();else mwsConnect()});
+$('auto').addEventListener('change',()=>{if($('auto').checked)mwsConnect();else if(!activeAlerts().length)mwsClose()});
+// ซ่อนแท็บ: ปิดสตรีมราคาเพื่อประหยัด เว้นแต่มีแจ้งเตือนที่รออยู่
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!activeAlerts().length)mwsClose()}else mwsConnect()});
 setInterval(()=>{if($('auto').checked&&!document.hidden&&(!mwsLive||Date.now()-lastMktRest>60000))loadMarket().then(()=>lastMktRest=Date.now()).catch(()=>{})},15000);
 let lastMktRest=0;mwsConnect();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){wsClose();return}if($('auto').checked){refreshChart();loadMarket().catch(()=>{})}});
+
+/* ---------- แจ้งเตือนราคา ----------
+   ตรวจทุกครั้งที่ราคาเข้ามา (สตรีมราคาทั้งตลาด, mark price ของ XAU/USD, แท่งเทียนของกราฟที่เปิดอยู่)
+   แจ้งครั้งเดียวแล้วย้ายไป "แจ้งแล้ว": ป๊อปอัปในหน้า + เสียง + สั่น + การแจ้งเตือนของระบบ (ถ้าอนุญาต) */
+function activeAlerts(){return S.alerts||[]}
+S.alerts=S.alerts||[];S.alertLog=S.alertLog||[];
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lastPx={};
+function curPrice(sym){if(sym===S.sym&&bars&&bars.c.length)return bars.c.at(-1);const x=mktIndex()[sym];return x?x.last:lastPx[sym]}
+function knownSym(sym){return !!(mktIndex()[sym]||SPOT[sym]||sym===S.sym)}
+function checkAlerts(sym,px){lastPx[sym]=px;if(!S.alerts.length)return;let fired=false;
+  for(const a of S.alerts){if(a.sym!==sym)continue;if(a.op==='>='?px>=a.price:px<=a.price){a.hitAt=Date.now();a.hitPx=px;fired=true;fireAlert(a)}}
+  if(!fired)return;
+  const hit=S.alerts.filter(a=>a.hitAt);S.alerts=S.alerts.filter(a=>!a.hitAt);S.alertLog=[...hit,...S.alertLog].slice(0,30);
+  save();renderAlerts();drawAlertLines();if(!S.alerts.length&&document.hidden)mwsClose()}
+
+let actx=null;
+function unlockAudio(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume&&actx.resume()}catch(e){}}
+function beep(){if(!actx)return;try{const t=actx.currentTime;[0,.2,.4].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=d===.4?1175:880;
+  o.connect(g);g.connect(actx.destination);g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.3,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+.17);o.start(t+d);o.stop(t+d+.18)})}catch(e){}}
+let swReg=null;
+if('serviceWorker' in navigator&&/^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href))navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
+const canNotify=()=>'Notification' in window;
+async function sysNotify(title,body,tag){if(!canNotify()||Notification.permission!=='granted')return;
+  try{if(swReg){await swReg.showNotification(title,{body,tag,renotify:true,requireInteraction:true,vibrate:[200,100,200]});return}new Notification(title,{body,tag,requireInteraction:true})}catch(e){}}
+function permNote(){const el=$('alPerm');if(!el)return;
+  if(!canNotify()){el.innerHTML='<span class="warn">เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือนของระบบ</span> — จะใช้ป๊อปอัปในหน้าและเสียงแทน (iPhone: เพิ่มหน้านี้ลงหน้าจอโฮมก่อน จึงจะแจ้งเตือนได้)';return}
+  const p=Notification.permission;
+  el.innerHTML=p==='granted'?'การแจ้งเตือนของระบบ: <span class="up">อนุญาตแล้ว</span>':p==='denied'?'การแจ้งเตือนของระบบ: <span class="warn">ถูกปิด</span> — เปิดได้ที่การตั้งค่าเว็บไซต์ของเบราว์เซอร์ (ยังมีป๊อปอัปในหน้าและเสียง)':
+    'การแจ้งเตือนของระบบยังไม่ได้อนุญาต <button type="button" class="mini" id="alAsk">อนุญาต</button>'}
+document.addEventListener('click',e=>{if(e.target.id==='alAsk')Notification.requestPermission().then(permNote)});
+
+function toast(html,sym){const d=document.createElement('div');d.className='toast';d.innerHTML='<span class="x">✕</span>'+html;
+  d.onclick=e=>{if(!e.target.classList.contains('x'))setSym(sym);d.remove()};$('toasts').prepend(d);setTimeout(()=>d.remove(),60000)}
+function fireAlert(a){
+  const op=a.op==='>='?'ขึ้นถึง':'ลงถึง',title=`🔔 ${label(a.sym)} ${op} ${fmt(a.price)}`,body=`ราคาตอนนี้ ${fmt(a.hitPx)}${a.note?' · '+a.note:''}`;
+  toast(`<b>${esc(title)}</b><br>${esc(body)}<br><span class="mute" style="font-size:11px">${new Date().toLocaleTimeString('th-TH')} · แตะเพื่อเปิดกราฟ</span>`,a.sym);
+  beep();try{if(navigator.vibrate&&(!navigator.userActivation||navigator.userActivation.hasBeenActive))navigator.vibrate([200,100,200,100,300])}catch(e){}
+  sysNotify(title,body,'al-'+a.id)}
+
+let alertLines=[];
+function drawAlertLines(){alertLines.forEach(l=>{try{sC.removePriceLine(l)}catch(e){}});
+  alertLines=S.alerts.filter(a=>a.sym===S.sym).map(a=>sC.createPriceLine({price:a.price,color:'#f0a35e',lineWidth:1,lineStyle:1,axisLabelVisible:true,title:'🔔'+(a.op==='>='?'≥':'≤')}))}
+
+function renderAlerts(){
+  const n=S.alerts.length;document.querySelectorAll('.alN').forEach(x=>x.textContent=n);$('bellN').textContent=n;$('bellN').classList.toggle('on',n>0);
+  $('alActive').innerHTML=n?'<tr><th>สัญลักษณ์</th><th>เงื่อนไข</th><th>ห่าง</th><th></th></tr>'+S.alerts.map(a=>{const cur=curPrice(a.sym);
+    return `<tr><td>${esc(label(a.sym))}${a.note?`<span class="alnote">${esc(a.note)}</span>`:''}</td><td>${a.op==='>='?'≥':'≤'} ${fmt(a.price)}</td>
+      <td>${cur?pct(a.price/cur-1):'<span class="mute">…</span>'}</td><td><button class="alx" type="button" data-del="${a.id}" title="ลบ">✕</button></td></tr>`}).join(''):
+    '<tr><td class="mute">ยังไม่มี — ตั้งจากฟอร์มด้านบน หรือดับเบิลคลิกที่กราฟ</td></tr>';
+  $('alDone').innerHTML=S.alertLog.length?S.alertLog.map(a=>`<tr><td>${esc(label(a.sym))}${a.note?`<span class="alnote">${esc(a.note)}</span>`:''}</td><td>${a.op==='>='?'≥':'≤'} ${fmt(a.price)}</td>
+      <td class="mute">${new Date(a.hitAt).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}<br>@ ${fmt(a.hitPx)}</td><td><button class="alx" type="button" data-log="${a.id}" title="ลบ">✕</button></td></tr>`).join(''):
+    '<tr><td class="mute">—</td></tr>';
+  $('alClear').hidden=!S.alertLog.length}
+$('alActive').addEventListener('click',e=>{const id=e.target.dataset.del;if(!id)return;S.alerts=S.alerts.filter(a=>a.id!==id);save();renderAlerts();drawAlertLines()});
+$('alDone').addEventListener('click',e=>{const id=e.target.dataset.log;if(!id)return;S.alertLog=S.alertLog.filter(a=>a.id!==id);save();renderAlerts()});
+$('alClear').onclick=()=>{S.alertLog=[];save();renderAlerts()};
+setInterval(()=>{if($('pAlert').offsetParent&&S.alerts.length)renderAlerts()},2000);
+
+function fillSymList(){$('alSymList').innerHTML=MKT.map(x=>`<option value="${x.sym}">${esc(label(x.sym))}</option>`).join('')}
+$('alPx').addEventListener('input',()=>{const cur=curPrice($('alSym').value.trim().toUpperCase()),v=+$('alPx').value;if(cur&&v>0)$('alOp').value=v>=cur?'>=':'<='});
+$('alForm').addEventListener('submit',e=>{e.preventDefault();unlockAudio();
+  const sym=$('alSym').value.trim().toUpperCase(),px=+$('alPx').value,op=$('alOp').value,msg=$('alMsg');
+  if(!knownSym(sym)){msg.innerHTML='<span class="warn">ไม่พบสัญลักษณ์นี้ — เลือกจากรายการ เช่น BTCUSDT, XAUUSD</span>';return}
+  if(!(px>0)){msg.innerHTML='<span class="warn">ใส่ระดับราคาที่มากกว่า 0</span>';$('alPx').focus();return}
+  const cur=curPrice(sym);
+  if(cur&&(op==='>='?cur>=px:cur<=px)){msg.innerHTML=`<span class="warn">ราคาตอนนี้ ${fmt(cur)} อยู่${op==='>='?'สูงกว่า':'ต่ำกว่า'}ระดับนี้แล้ว — เปลี่ยนเงื่อนไขหรือระดับราคา</span>`;return}
+  if(S.alerts.length>=50){msg.innerHTML='<span class="warn">ตั้งได้สูงสุด 50 รายการ — ลบรายการที่ไม่ใช้ก่อน</span>';return}
+  S.alerts.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),sym,op,price:px,note:$('alNote').value.trim().slice(0,60),created:Date.now()});
+  save();renderAlerts();drawAlertLines();mwsConnect();
+  msg.innerHTML=`<span class="up">ตั้งแล้ว: ${esc(label(sym))} ${op==='>='?'ขึ้นถึง':'ลงถึง'} ${fmt(px)}</span>`;$('alNote').value='';$('alPx').value='';
+  if(canNotify()&&Notification.permission==='default')Notification.requestPermission().then(permNote)});
+
+function openAlert(price){const L=LY(),d=L.panels.pAlert;if(d!=='float'){L.active[d]='pAlert';if(MOBILE.matches||L.mode[d]==='full'){}save();applyLayout()}
+  $('alSym').value=S.sym;if(price>0){const cur=curPrice(S.sym),dd=dec(price);$('alPx').value=(+price).toFixed(dd);if(cur)$('alOp').value=price>=cur?'>=':'<='}
+  $('alMsg').textContent='';setTimeout(()=>$('alPx').focus(),50)}
+$('bellBtn').onclick=()=>openAlert(curPrice(S.sym));
+try{chart.subscribeDblClick(p=>{if(!p||!p.point)return;const pr=sC.coordinateToPrice(p.point.y);if(pr>0)openAlert(pr)})}catch(e){}
+
+$('alSym').addEventListener('focus',()=>{if(!$('alSymList').options.length)fillSymList()});
+$('alSym').value=S.sym;renderAlerts();permNote();
+const _lm=loadMarket;loadMarket=async(...a)=>{const r=await _lm(...a);fillSymList();return r};
 setLive();
 </script>
 </body>
