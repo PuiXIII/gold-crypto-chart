@@ -25,6 +25,7 @@ button.on{border-color:var(--gold);color:var(--gold)}
 #symBtn{font-weight:600;min-width:110px}
 #last{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 #status{margin-left:auto;color:var(--mute);font-size:12px}
+#mktTbl td.fu{color:var(--up);transition:none}#mktTbl td.fd{color:var(--dn);transition:none}#mktTbl td.c-last{transition:color .8s}
 #live{font-size:12px;white-space:nowrap}#live.on{color:var(--up)}
 @keyframes blip{from{opacity:1}to{opacity:.35}}#live.on.tick{animation:blip .6s ease-out}
 #pills{display:flex;gap:6px;flex-wrap:wrap;padding:5px 12px;border-bottom:1px solid var(--line);background:var(--strip)}
@@ -389,9 +390,9 @@ function renderMarket(){
   rows.sort((a,b)=>k==='sym'?dir*a.sym.localeCompare(b.sym):(a[k]==null)-(b[k]==null)||dir*(a[k]-b[k]));
   $('mktBody').innerHTML=rows.map(x=>`<tr class="row${x.sym===S.sym?' cur':''}" data-s="${x.sym}">
     <td><span class="star${S.fav.includes(x.sym)?' on':''}" data-f="${x.sym}">★</span>${label(x.sym)}</td>
-    <td>${fmt(x.last)}</td><td style="background:${x.h1==null?'':heat(x.h1*4)}">${x.h1==null?'<span class="mute">…</span>':(x.h1*100).toFixed(2)+'%'}</td>
-    <td style="background:${heat(x.chg)}">${(x.chg*100).toFixed(2)}%</td><td class="c-opt">${(x.swing*100).toFixed(1)}%</td>
-    <td>${x.vol?big(x.vol):'<span class="mute">สปอต</span>'}</td><td class="c-opt"><span class="rng"><i style="left:calc(${(x.pos*100).toFixed(0)}% - 1px)"></i></span></td>
+    <td class="c-last">${fmt(x.last)}</td><td style="background:${x.h1==null?'':heat(x.h1*4)}">${x.h1==null?'<span class="mute">…</span>':(x.h1*100).toFixed(2)+'%'}</td>
+    <td class="c-chg" style="background:${heat(x.chg)}">${(x.chg*100).toFixed(2)}%</td><td class="c-opt c-swing">${(x.swing*100).toFixed(1)}%</td>
+    <td class="c-vol">${x.vol?big(x.vol):'<span class="mute">สปอต</span>'}</td><td class="c-opt"><span class="rng"><i style="left:calc(${(x.pos*100).toFixed(0)}% - 1px)"></i></span></td>
     <td>${x.score==null?'<span class="mute">…</span>':`<span class="rec" style="background:${heat((x.rank-.5)/2.5)}" title="อันดับ ${Math.round((1-x.rank)*100)||1}% บนสุด · คะแนน ${x.score.toFixed(0)} · RSI ${x.rsi.toFixed(0)}">${recLabel(x.rank)}</span>`}</td></tr>`).join('');
   document.querySelectorAll('#mktTbl th').forEach(th=>th.textContent=th.textContent.replace(/ [▲▼]$/,'')+(th.dataset.k===k?(dir>0?' ▲':' ▼'):''))}
 /* ---------- สแกนสัญญาณเทคนิคทุกเหรียญ (แท่ง 15 นาที 99 แท่ง ≈ 24 ชม.) ----------
@@ -587,7 +588,36 @@ $('symBtn').textContent=label(S.sym);
 refreshChart();loadMarket().then(scanTech).catch(e=>$('status').textContent='โหลดตลาดไม่สำเร็จ: '+e.message);
 setInterval(()=>{if($('auto').checked&&!document.hidden)scanTech()},90000);
 setInterval(()=>{if($('auto').checked&&!document.hidden&&(!wsLive||Date.now()-lastRest>60000))refreshChart()},10000);
-setInterval(()=>{if($('auto').checked&&!document.hidden)loadMarket().catch(()=>{})},15000);
+/* ---------- ราคาในตารางตลาด realtime: สตรีม !miniTicker@arr (ทุกสัญญาที่ราคาเปลี่ยน ราว 1 ครั้ง/วินาที) ----------
+   อัปเดตตัวเลขในแถวที่แสดงอยู่โดยไม่วาดตารางใหม่ (ลำดับการเรียงจะจัดใหม่ตอนดึง REST ทุก 60 วิ) */
+let mws=null,mwsRetry=0,mwsLive=false,mwsLastMsg=0;const mDirty=new Set();
+function mwsClose(){const s=mws;mws=null;mwsLive=false;if(s)try{s.close()}catch(e){}}
+function mwsConnect(){if(mws||!$('auto').checked||document.hidden)return;
+  const sock=new WebSocket('wss://fstream.binance.com/market/ws/!miniTicker@arr');mws=sock;mwsLastMsg=Date.now();
+  sock.onopen=()=>{if(mws===sock)mwsRetry=0};
+  sock.onmessage=e=>{if(mws!==sock)return;mwsLastMsg=Date.now();mwsLive=true;let arr;try{arr=JSON.parse(e.data)}catch(err){return}
+    if(!Array.isArray(arr)||!MKT.length)return;const by=mktIndex();
+    for(const t of arr){const x=by[t.s];if(!x)continue;const c=+t.c,o=+t.o,h=+t.h,l=+t.l;
+      x.dir=c>x.last?1:c<x.last?-1:0;x.last=c;x.chg=o?c/o-1:x.chg;x.swing=l?(h-l)/l:x.swing;x.pos=h>l?(c-l)/(h-l):x.pos;x.vol=+t.q||x.vol;mDirty.add(t.s)}};
+  sock.onerror=()=>{try{sock.close()}catch(err){}};
+  sock.onclose=()=>{if(mws!==sock)return;mws=null;mwsLive=false;setTimeout(mwsConnect,Math.min(30000,1000*2**mwsRetry++))}}
+let _mIdx=null,_mIdxSrc=null;
+function mktIndex(){if(_mIdxSrc!==MKT){_mIdx=Object.fromEntries(MKT.map(x=>[x.sym,x]));_mIdxSrc=MKT}return _mIdx}
+function flushMini(){if(!mDirty.size)return;const by=mktIndex(),box=$('mktBox'),vis=box&&box.offsetParent!==null;
+  if(vis){for(const sym of mDirty){const tr=$('mktBody').querySelector(`tr[data-s="${sym}"]`),x=by[sym];if(!tr||!x)continue;
+    const cl=tr.querySelector('.c-last');cl.textContent=fmt(x.last);
+    if(x.dir){cl.classList.remove('fu','fd');void cl.offsetWidth;cl.classList.add(x.dir>0?'fu':'fd');setTimeout(()=>cl.classList.remove('fu','fd'),600)}
+    const cc=tr.querySelector('.c-chg');cc.textContent=(x.chg*100).toFixed(2)+'%';cc.style.background=heat(x.chg);
+    tr.querySelector('.c-swing').textContent=(x.swing*100).toFixed(1)+'%';
+    if(x.vol)tr.querySelector('.c-vol').textContent=big(x.vol);
+    const pi=tr.querySelector('.rng i');if(pi)pi.style.left=`calc(${(x.pos*100).toFixed(0)}% - 1px)`}}
+  mDirty.clear();renderPills()}
+setInterval(flushMini,1000);
+setInterval(()=>{if(mws&&Date.now()-mwsLastMsg>30000){mwsClose();mwsConnect()}},10000);
+$('auto').addEventListener('change',()=>{if($('auto').checked)mwsConnect();else mwsClose()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)mwsClose();else mwsConnect()});
+setInterval(()=>{if($('auto').checked&&!document.hidden&&(!mwsLive||Date.now()-lastMktRest>60000))loadMarket().then(()=>lastMktRest=Date.now()).catch(()=>{})},15000);
+let lastMktRest=0;mwsConnect();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){wsClose();return}if($('auto').checked){refreshChart();loadMarket().catch(()=>{})}});
 setLive();
 </script>
